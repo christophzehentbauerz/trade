@@ -1070,7 +1070,7 @@ function buildSourceQualityModel(fetchResults = []) {
         fundingRate: buildSourceEntry({
             id: 'fundingRate',
             label: 'Funding Rate',
-            source: 'Binance Futures',
+            source: state.derivativesSource || '–',
             rawTimestamp: state.fundingTimestamp,
             normalizedTimestamp: fundingTimestampMs ? new Date(fundingTimestampMs).toISOString() : null,
             status: !fundingOk ? 'missing' : (!Number.isFinite(state.fundingRate) ? 'invalid' : classifyRecencyStatus(fundingTimestampMs, 720, 1440)),
@@ -1080,7 +1080,7 @@ function buildSourceQualityModel(fetchResults = []) {
         openInterest: buildSourceEntry({
             id: 'openInterest',
             label: 'Open Interest',
-            source: 'Binance Futures',
+            source: state.derivativesSource || '–',
             rawTimestamp: state.openInterestTimestamp,
             normalizedTimestamp: openInterestTimestampMs ? new Date(openInterestTimestampMs).toISOString() : null,
             status: !oiOk ? 'missing' : (!Number.isFinite(state.openInterest) || state.openInterest <= 0 ? 'invalid' : classifyRecencyStatus(openInterestTimestampMs, 60, 240)),
@@ -1090,7 +1090,7 @@ function buildSourceQualityModel(fetchResults = []) {
         longShortRatio: buildSourceEntry({
             id: 'longShortRatio',
             label: 'Long/Short-Ratio',
-            source: 'Binance Futures',
+            source: state.derivativesSource || '–',
             rawTimestamp: state.longShortTimestamp,
             normalizedTimestamp: longShortTimestampMs ? new Date(longShortTimestampMs).toISOString() : null,
             status: !lsOk ? 'missing' : (!state.longShortRatio.available || !Number.isFinite(state.longShortRatio.long) || !Number.isFinite(state.longShortRatio.short) ? 'invalid' : classifyRecencyStatus(longShortTimestampMs, 180, 480)),
@@ -1101,7 +1101,7 @@ function buildSourceQualityModel(fetchResults = []) {
         eventRisk: buildSourceEntry({
             id: 'eventRisk',
             label: 'Event-Risk',
-            source: 'Fed/BLS + CryptoCompare',
+            source: 'Fed/BLS + CryptoCompare / CoinDesk Data',
             rawTimestamp: nowIso,
             normalizedTimestamp: nowIso,
             status: calendarFutureCount === 0 ? 'stale' : (!newsOk ? 'degraded' : 'fresh'),
@@ -1319,6 +1319,8 @@ async function fetchFearGreedIndex() {
 
         if (mode === 'cmc' && cmc?.isCurrent) {
             normalized = cmc;
+        } else if (mode === 'cmc' && alt?.isCurrent) {
+            normalized = {...alt, source: 'Alternative.me (Fallback)'};
         } else if (mode === 'cmc' && cmc) {
             normalized = {
                 ...cmc,
@@ -1388,6 +1390,7 @@ async function fetchFearGreedIndex() {
 async function fetchFundingRate() {
     try {
         const data = await getDerivativesPayload();
+        state.derivativesSource = data.source || 'Binance Futures';
         state.fundingRate = requireFiniteNumber(Number(data?.fundingRate), 'Funding rate') * 100;
         state.fundingTimestamp = data?.fundingTimestamp || null;
         return true;
@@ -1402,6 +1405,7 @@ async function fetchFundingRate() {
 async function fetchOpenInterest() {
     try {
         const data = await getDerivativesPayload();
+        state.derivativesSource = data.source || 'Binance Futures';
         const openInterestContracts = requireFiniteNumber(Number(data?.openInterestContracts), 'Open interest', { positive: true });
         const livePrice = isPositiveFiniteNumber(state.price)
             ? state.price
@@ -1420,6 +1424,7 @@ async function fetchOpenInterest() {
 async function fetchLongShortRatio() {
     try {
         const data = await getDerivativesPayload();
+        state.derivativesSource = data.source || 'Binance Futures';
         const ratio = requireFiniteNumber(Number(data?.longShortRatio), 'Long/Short ratio', { positive: true });
         const longPercent = (ratio / (1 + ratio)) * 100;
         const shortPercent = 100 - longPercent;
@@ -1460,7 +1465,17 @@ async function fetchCryptoNews() {
 
         return state.newsItems.length > 0;
     } catch (error) {
-        console.error('Error fetching crypto news:', error);
+        try {
+            const feed = await fetchWithTimeout('https://data-api.coindesk.com/news/v1/article/list?lang=EN&categories=BTC&limit=12', 7000);
+            state.newsItems = feed.Data.filter(row => row.TITLE && row.PUBLISHED_ON > Date.now()/1000 - 86400)
+                .map(row => ({title: String(row.TITLE).replace(/[<>]/g, ''), source:'CoinDesk Data', url:'',
+                    publishedAt: new Date(row.PUBLISHED_ON * 1000).toISOString()}));
+            if (state.newsItems.length) {
+                state.newsTimestamp = state.newsItems[0].publishedAt;
+                return true;
+            }
+        } catch { /* The event filter warns if both sources fail. */ }
+        console.warn('Nachrichten nicht verfügbar');
         state.newsItems = [];
         state.newsTimestamp = null;
         return false;
@@ -1993,10 +2008,10 @@ function updateDerivativesCard() {
     if (openInterestTimestampEl) {
         openInterestTimestampEl.textContent = `Stand: ${formatLiveTimestamp(state.openInterestTimestamp)}`;
     }
-    document.getElementById('fundingRate').title = 'Quelle: Binance Futures';
-    document.getElementById('openInterest').title = 'Quelle: Binance Futures';
-    document.getElementById('longPercent').title = 'Quelle: Binance Futures';
-    document.getElementById('shortPercent').title = 'Quelle: Binance Futures';
+    document.getElementById('fundingRate').title = 'Quelle: ' + (state.derivativesSource || '–');
+    document.getElementById('openInterest').title = 'Quelle: ' + (state.derivativesSource || '–');
+    document.getElementById('longPercent').title = 'Quelle: ' + (state.derivativesSource || '–');
+    document.getElementById('shortPercent').title = 'Quelle: ' + (state.derivativesSource || '–');
 
     // Long/Short Ratio
     const longRatioValue = state.longShortRatio.available ? state.longShortRatio.long : 0;
@@ -2022,8 +2037,8 @@ function updateDerivativesCard() {
     if (derivativesSourceNote) {
         const source = state.sourceQuality?.sources?.longShortRatio;
         derivativesSourceNote.textContent = source?.usedInScoring
-            ? `Quelle: Binance Futures (${getSourceModeLabel(source)})`
-            : 'Quelle: Binance Futures (deaktiviert)';
+            ? `Quelle: ${state.derivativesSource} (${getSourceModeLabel(source)})`
+            : 'Derivatedaten nicht im Score';
     }
 }
 
@@ -2638,6 +2653,14 @@ function buildEventFilter() {
         reasons.push('relevante News im Feed');
     }
 
+    if (!OFFICIAL_EVENT_SCHEDULE.some(event => Date.parse(event.startsAt) >= Date.now())) {
+        if (level === 'green') level = 'yellow';
+        reasons.push('Terminkalender abgelaufen · Fed und BLS prüfen');
+    }
+    if (!state.newsTimestamp || !(Math.abs(Date.now() - Date.parse(state.newsTimestamp)) <= 86400000)) {
+        if (level === 'green') level = 'yellow';
+        reasons.push('Keine aktuellen Nachrichten verfügbar');
+    }
     if (!reasons.length) {
         reasons.push('keine akuten Event-/News-Blocker');
     }
@@ -2658,7 +2681,7 @@ function buildEventFilter() {
         sources: [
             'Federal Reserve Kalender',
             'BLS Release Schedule',
-            'CryptoCompare News API'
+            'CryptoCompare / CoinDesk Data'
         ]
     };
 }

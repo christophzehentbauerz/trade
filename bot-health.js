@@ -20,19 +20,20 @@
                 if (!res.ok) throw new Error('Status nicht erreichbar');
                 return (await res.json()).workflow_runs[0];
             }));
-            if (latest.some(run => !run)) throw new Error('Keine aktuellen Bot-Ausführungen gefunden');
-            if (latest.some(run => run.conclusion === 'failure' || run.conclusion === 'timed_out')) {
-                status.textContent = 'Automatischer Bot: letzte Ausführung fehlgeschlagen. Details auf GitHub.';
-                status.dataset.tone = 'error';
-            } else if (latest.some(run => run.status !== 'completed')) {
-                status.textContent = 'Automatischer Bot: Ausführung läuft oder wartet auf GitHub.';
-                status.dataset.tone = 'pending';
-            } else {
-                const stale = latest.some(run => Date.now() - new Date(run.created_at).getTime() > (run.name === 'Daily Report' ? 36 * 3600000 : 3600000));
-                const successful = latest.every(run => run.conclusion === 'success');
-                status.textContent = stale || !successful ? 'Automatischer Bot: kein aktueller erfolgreicher Lauf bestätigt.' : 'Automatischer Bot: letzte Prüfungen erfolgreich. Versand nur bei Bericht oder Signal.';
-                status.dataset.tone = stale || !successful ? 'pending' : 'success';
-            }
+            const labels = latest.map((run,i) => {
+                const daily = bots[i].name === 'Daily Report';
+                const label = daily ? 'Tagesbericht' : 'Signalcheck';
+                if (!run) return label + ' · noch kein Lauf';
+                const date = new Date(run.created_at);
+                const when = date.toLocaleString('de-AT',{timeZone:'Europe/Vienna', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+                const stale = Date.now() - date.getTime() > (daily ? 36 : 1) * 3600000;
+                const result = stale ? 'kein aktueller Lauf' : run.status !== 'completed' ? 'läuft' :
+                    run.conclusion === 'success' ? 'OK' : 'nicht erfolgreich';
+                return label + ' · ' + result + ' (' + when + ')';
+            });
+            status.textContent = labels.join('  |  ');
+            status.dataset.tone = labels.some(v => v.includes('nicht erfolgreich')) ? 'error' :
+                labels.every(v => v.includes('· OK')) ? 'success' : 'pending';
         } catch {
             status.textContent = 'Automatischer Bot: Status nicht prüfbar. Details auf GitHub.';
             status.dataset.tone = 'pending';

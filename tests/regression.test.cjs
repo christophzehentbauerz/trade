@@ -216,3 +216,22 @@ test('stale signal clears the previous setup and trade levels', async () => {
     assert.equal(elements.botSignalBadge.textContent,'DATEN FEHLEN');
     assert.equal(elements.botTradeLevels.style.display,'none');
 });
+
+test('unavailable futures venue switches the whole snapshot and uses BTC quantity', async t => {
+    const original = global.fetch;
+    t.after(() => { global.fetch = original; });
+    global.fetch = async url => {
+        if (url.includes('binance')) return {ok:false,status:451};
+        const ts = String(Date.now());
+        const row = url.includes('open-interest') ? {oiCcy:'123.5',oi:'12350',ts}
+            : url.includes('funding') ? {realizedRate:'0.0001',fundingTime:ts} : [ts,'1.2'];
+        return {ok:true,json:async()=>({code:'0',data:[row]})};
+    };
+    const {default:handler}=await import('../api/binance/derivatives.js');
+    const res={setHeader(){},status(n){this.code=n;return this;},json(data){this.data=data;}};
+    await handler({method:'GET'},res);
+    assert.equal(res.code,200);
+    assert.match(res.data.source,/OKX/);
+    assert.equal(res.data.openInterestContracts,123.5);
+    assert.equal(res.data.longShortRatio,1.2);
+});
