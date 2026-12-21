@@ -1070,7 +1070,7 @@ function buildSourceQualityModel(fetchResults = []) {
         fundingRate: buildSourceEntry({
             id: 'fundingRate',
             label: 'Funding Rate',
-            source: 'Binance Futures',
+            source: state.derivativesSource || '–',
             rawTimestamp: state.fundingTimestamp,
             normalizedTimestamp: fundingTimestampMs ? new Date(fundingTimestampMs).toISOString() : null,
             status: !fundingOk ? 'missing' : (!Number.isFinite(state.fundingRate) ? 'invalid' : classifyRecencyStatus(fundingTimestampMs, 720, 1440)),
@@ -1080,7 +1080,7 @@ function buildSourceQualityModel(fetchResults = []) {
         openInterest: buildSourceEntry({
             id: 'openInterest',
             label: 'Open Interest',
-            source: 'Binance Futures',
+            source: state.derivativesSource || '–',
             rawTimestamp: state.openInterestTimestamp,
             normalizedTimestamp: openInterestTimestampMs ? new Date(openInterestTimestampMs).toISOString() : null,
             status: !oiOk ? 'missing' : (!Number.isFinite(state.openInterest) || state.openInterest <= 0 ? 'invalid' : classifyRecencyStatus(openInterestTimestampMs, 60, 240)),
@@ -1090,7 +1090,7 @@ function buildSourceQualityModel(fetchResults = []) {
         longShortRatio: buildSourceEntry({
             id: 'longShortRatio',
             label: 'Long/Short-Ratio',
-            source: 'Binance Futures',
+            source: state.derivativesSource || '–',
             rawTimestamp: state.longShortTimestamp,
             normalizedTimestamp: longShortTimestampMs ? new Date(longShortTimestampMs).toISOString() : null,
             status: !lsOk ? 'missing' : (!state.longShortRatio.available || !Number.isFinite(state.longShortRatio.long) || !Number.isFinite(state.longShortRatio.short) ? 'invalid' : classifyRecencyStatus(longShortTimestampMs, 180, 480)),
@@ -1388,6 +1388,7 @@ async function fetchFearGreedIndex() {
 async function fetchFundingRate() {
     try {
         const data = await getDerivativesPayload();
+        state.derivativesSource = data.source || 'Binance Futures';
         state.fundingRate = requireFiniteNumber(Number(data?.fundingRate), 'Funding rate') * 100;
         state.fundingTimestamp = data?.fundingTimestamp || null;
         return true;
@@ -1402,6 +1403,7 @@ async function fetchFundingRate() {
 async function fetchOpenInterest() {
     try {
         const data = await getDerivativesPayload();
+        state.derivativesSource = data.source || 'Binance Futures';
         const openInterestContracts = requireFiniteNumber(Number(data?.openInterestContracts), 'Open interest', { positive: true });
         const livePrice = isPositiveFiniteNumber(state.price)
             ? state.price
@@ -1420,6 +1422,7 @@ async function fetchOpenInterest() {
 async function fetchLongShortRatio() {
     try {
         const data = await getDerivativesPayload();
+        state.derivativesSource = data.source || 'Binance Futures';
         const ratio = requireFiniteNumber(Number(data?.longShortRatio), 'Long/Short ratio', { positive: true });
         const longPercent = (ratio / (1 + ratio)) * 100;
         const shortPercent = 100 - longPercent;
@@ -1993,10 +1996,10 @@ function updateDerivativesCard() {
     if (openInterestTimestampEl) {
         openInterestTimestampEl.textContent = `Stand: ${formatLiveTimestamp(state.openInterestTimestamp)}`;
     }
-    document.getElementById('fundingRate').title = 'Quelle: Binance Futures';
-    document.getElementById('openInterest').title = 'Quelle: Binance Futures';
-    document.getElementById('longPercent').title = 'Quelle: Binance Futures';
-    document.getElementById('shortPercent').title = 'Quelle: Binance Futures';
+    document.getElementById('fundingRate').title = 'Quelle: ' + (state.derivativesSource || '–');
+    document.getElementById('openInterest').title = 'Quelle: ' + (state.derivativesSource || '–');
+    document.getElementById('longPercent').title = 'Quelle: ' + (state.derivativesSource || '–');
+    document.getElementById('shortPercent').title = 'Quelle: ' + (state.derivativesSource || '–');
 
     // Long/Short Ratio
     const longRatioValue = state.longShortRatio.available ? state.longShortRatio.long : 0;
@@ -2022,8 +2025,8 @@ function updateDerivativesCard() {
     if (derivativesSourceNote) {
         const source = state.sourceQuality?.sources?.longShortRatio;
         derivativesSourceNote.textContent = source?.usedInScoring
-            ? `Quelle: Binance Futures (${getSourceModeLabel(source)})`
-            : 'Quelle: Binance Futures (deaktiviert)';
+            ? `Quelle: ${state.derivativesSource} (${getSourceModeLabel(source)})`
+            : 'Derivatedaten nicht im Score';
     }
 }
 
