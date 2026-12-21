@@ -25,6 +25,12 @@ export default async function handler(request, response) {
         return;
     }
 
+    if (request.query?.feed === 'targets') {
+        const {quotes} = await import('../../lib/quotes.mjs');
+        const result = await quotes();
+        response.setHeader('Cache-Control', 's-maxage=300');
+        return response.status(200).json(result);
+    }
     if (request.query?.feed === 'news') {
         try {
             const {btcNews} = await import('../../lib/news.mjs');
