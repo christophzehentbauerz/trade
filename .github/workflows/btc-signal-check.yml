@@ -4,7 +4,10 @@ on:
   schedule:
     # Every 10 minutes — frequent enough for 1h candle strategy,
     # less GitHub runner pool pressure than every 5 min
-    - cron: "*/10 * * * *"
+    - cron: "2,12,22,32,42,52 * * * *"
+  push:
+    branches: [main]
+    paths: ['telegram-bot/bot.js', 'lib/market-data.mjs', '.github/workflows/btc-signal-check.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -59,14 +62,14 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          BOT_COMMAND: ${{ inputs.mode || 'check' }}
+          BOT_COMMAND: ${{ github.event_name == 'push' && 'diagnose' || inputs.mode || 'check' }}
         run: |
           cd telegram-bot
           node bot.js "$BOT_COMMAND"
 
       - name: Save bot state
         uses: actions/cache/save@v4
-        if: always() && inputs.mode != 'diagnose'
+        if: always() && github.event_name != 'push' && inputs.mode != 'diagnose'
         with:
           path: /tmp/btc-smart-money-state.json
           key: bot-state-${{ github.run_id }}-${{ github.run_attempt }}
