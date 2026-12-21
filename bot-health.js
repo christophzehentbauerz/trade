@@ -15,10 +15,11 @@
                 status.dataset.tone = 'error';
                 return;
             }
-            const runsResponse = await fetch(`${root}/runs?branch=main&per_page=20`, { signal: AbortSignal.timeout(10000), cache: 'no-store' });
-            if (!runsResponse.ok) throw new Error('Ausführungen nicht erreichbar');
-            const runs = (await runsResponse.json()).workflow_runs;
-            const latest = bots.map(bot => runs.find(run => run.workflow_id === bot.id));
+            const latest = await Promise.all(bots.map(async bot => {
+                const res = await fetch(`${root}/workflows/${bot.id}/runs?branch=main&event=schedule&per_page=1`, { signal: AbortSignal.timeout(10000), cache: 'no-store' });
+                if (!res.ok) throw new Error('Status nicht erreichbar');
+                return (await res.json()).workflow_runs[0];
+            }));
             if (latest.some(run => !run)) throw new Error('Keine aktuellen Bot-Ausführungen gefunden');
             if (latest.some(run => run.conclusion === 'failure' || run.conclusion === 'timed_out')) {
                 status.textContent = 'Automatischer Bot: letzte Ausführung fehlgeschlagen. Details auf GitHub.';

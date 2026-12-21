@@ -172,3 +172,47 @@ test('strategy initialization does not register a second Telegram UI handler', (
     callbacks.forEach(fn => fn());
     assert.equal(buttonHandlers.length, 0, 'strategy initialization must not attach competing send handlers');
 });
+
+test('market endpoints load as modules and reject writes', async () => {
+    for (const route of ['bot/candles', 'bot/signal', 'bot/backtest', 'market/overview']) {
+        const { default: handler } = await import('../api/' + route + '.js');
+        const res = { setHeader() {}, status(n) { this.code = n; return this; }, json() {} };
+        await handler({method: 'POST'}, res);
+        assert.equal(res.code, 405);
+    }
+});
+
+test('CoinGecko throttling uses dated alternative quotes and 14 closed days', async t => {
+    const original = global.fetch;
+    t.after(() => { global.fetch = original; });
+    const day = 86400000;
+    const today = Math.floor(Date.now()/day)*day;
+    global.fetch = async url => {
+        if (url.includes('coingecko')) return {ok:false,status:429};
+        if (url.includes('coinpaprika')) return {ok:true,json:async()=>({last_updated:new Date().toISOString(),quotes:{USD:{price:90,percent_change_24h:2,market_cap:100,volume_24h:10,ath_price:100}}})};
+        return {ok:true,json:async()=>Array.from({length:15},(_,i)=>{
+            const d=today-(14-i)*day;
+            return [d,90,100,80,85+i,20,d+day-1];
+        })};
+    };
+    const {default:handler}=await import('../api/market/overview.js');
+    const res={setHeader(){},status(n){this.code=n;return this;},json(data){this.data=data;}};
+    await handler({method:'GET'},res);
+    assert.equal(res.code,200);
+    assert.equal(res.data.source,'CoinPaprika');
+    assert.equal(res.data.priceHistory.length,14);
+    assert.equal(res.data.priceHistory.at(-1),98);
+});
+
+test('stale signal clears the previous setup and trade levels', async () => {
+    const elements={botSignalBadge:{textContent:'LONG'},botTradeLevels:{style:{}},botSignalSection:{setAttribute(){}}};
+    const context=vm.createContext({
+        document:{readyState:'loading',addEventListener(){},getElementById:id=>elements[id]},
+        window:{MarketAPI:{get:async()=>({signal:'LONG',lastCandleTime:new Date(Date.now()-7500000).toISOString()})}},
+        console:{error(){}}
+    });
+    vm.runInContext(fs.readFileSync(path.join(root,'bot-signal.js'),'utf8'),context);
+    await vm.runInContext('fetchBotSignal()',context);
+    assert.equal(elements.botSignalBadge.textContent,'DATEN FEHLEN');
+    assert.equal(elements.botTradeLevels.style.display,'none');
+});

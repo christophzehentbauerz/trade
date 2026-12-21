@@ -1047,3 +1047,10 @@ button:disabled { opacity: .6; cursor: wait; }
     .card { min-width: 0; margin: 0; }
     .telegram-preview-footer .qt-actions { flex-wrap: wrap; gap: 12px; }
 }
+
+.chart-toolbar, #chartRanges {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chart-toolbar {justify-content:space-between;margin:16px 0 8px;color:#aab8cc;font-size:13px}
+#chartRanges button {background:transparent;color:#becadc;border:1px solid #354055;border-radius:8px;font:inherit;cursor:pointer;padding:9px 12px}
+#chartRanges button:hover, #chartRanges button[aria-pressed=true] {color:#fff;background:#26375a;border-color:#789cef}
+.setup-note {font-size:13px;color:#aab8cc;line-height:1.55;margin:12px 0 0}
+@media(max-width:600px){.bot-signal-main{flex-wrap:wrap}#chartRanges button{padding:10px 8px}.bot-signal-header .bot-status{white-space:normal}}

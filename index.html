@@ -7,11 +7,11 @@
     <title>BTC Markt-Dashboard</title>
     <meta name="description"
         content="Echtzeit Bitcoin Marktanalyse mit technischen Indikatoren, On-Chain Daten und Trading-Signalen">
-    <link rel="stylesheet" href="styles.css?v=20260924-3">
-    <link rel="stylesheet" href="analysis-styles.css?v=20260924-3">
-    <link rel="stylesheet" href="bot-signal.css?v=20260924-3">
+    <link rel="stylesheet" href="styles.css?v=20261221-1">
+    <link rel="stylesheet" href="analysis-styles.css?v=20261221-1">
+    <link rel="stylesheet" href="bot-signal.css?v=20261221-1">
     <!-- Modern design layer — must load last to override -->
-    <link rel="stylesheet" href="modern.css?v=20260924-3">
+    <link rel="stylesheet" href="modern.css?v=20261221-1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
@@ -102,7 +102,7 @@
         </section>
 <section class="bot-signal-section" id="botSignalSection" data-signal="LOADING">
             <div class="bot-signal-header">
-                <h2><span class="bot-icon">🤖</span> Bot-Strategie · Markt-Setup</h2>
+                <h2><span class="bot-icon">🤖</span> BTC/USDT · Trendstrategie</h2>
                 <span class="bot-status" id="botSignalStatus">Lade...</span>
             </div>
             <div class="bot-signal-body">
@@ -112,16 +112,22 @@
                 </div>
                 <div class="bot-checks-grid" id="botChecksGrid"></div>
                 <div class="bot-trade-levels" id="botTradeLevels" style="display: none;"></div>
+                <div class="chart-toolbar">
+                    <span>1 h pro Kerze · UTC</span>
+                    <div role="group" aria-label="Sichtbarer Zeitraum" id="chartRanges">
+                        <button type="button" data-hours="24" aria-pressed="false">24 h</button>
+                        <button type="button" data-hours="72" aria-pressed="true">3 Tage</button>
+                        <button type="button" data-hours="168" aria-pressed="false">7 Tage</button>
+                        <button type="button" data-hours="720" aria-pressed="false">30 Tage</button>
+                    </div>
+                </div>
                 <div class="bot-chart-container">
                     <div id="botChart" class="bot-chart"></div>
                 </div>
                 <div class="bot-chart-freshness" id="botChartFreshness" aria-live="polite">
                     Chart-Daten werden geladen…
                 </div>
-                <div class="bot-strategy-stats">
-                    <span class="stat-label">Archivierter Backtest · keine Live-Performance:</span>
-                    <span class="stat-value">+47% Total · CAGR 10.6% · PF 2.51 · MaxDD -4.8% · 53 Trades</span>
-                </div>
+                <p class="setup-note">Das Setup basiert auf abgeschlossenen Stundenkerzen. Für Telegram prüft der Bot zusätzlich offene Positionen, Risikolimits und die 48-Stunden-Pause. Keine automatische Order.</p>
             </div>
         </section>
         <!-- Notification Settings Bar -->
@@ -161,7 +167,7 @@
                             <input type="text" id="tgChatIdInput" aria-label="Telegram Chat-ID" placeholder="Chat-ID eingeben">
                             <button id="tgSaveCreds" type="button">Speichern und senden</button>
                             <div class="telegram-config-help">
-                                Alternativ kannst du eine <strong>telegram-config.js</strong> Datei mit Bot-Token und Chat-ID anlegen.
+                                Zugangsdaten nur auf einem privaten Gerät eingeben. Keine Tokens auf GitHub veröffentlichen.
                             </div>
                         </div>
                         <div class="qt-actions">
@@ -1829,25 +1835,25 @@
     </main>
 
     <!-- Telegram Config (optional - erstelle telegram-config.js aus telegram-config.example.js) -->
-    <script src="telegram-config.js?v=20260924-3" onerror="/* config nicht vorhanden, localStorage wird verwendet */"></script>
+    <script src="telegram-config.js?v=20261221-1" onerror="/* config nicht vorhanden, localStorage wird verwendet */"></script>
     <!-- CoinMarketCap Config (optional - erstelle cmc-config.js aus cmc-config.example.js) -->
-    <script src="cmc-config.js?v=20260924-3" onerror="/* config nicht vorhanden, CMC bleibt deaktiviert */"></script>
+    <script src="cmc-config.js?v=20261221-1" onerror="/* config nicht vorhanden, CMC bleibt deaktiviert */"></script>
 
-    <script src="market-client.js?v=20260924-3" defer></script>
-    <script src="bot-health.js?v=20260924-3" defer></script>
-    <script src="smart-money-strategy.js?v=20260924-3" defer></script>
-    <script src="smart-money-signals.js?v=20260924-3" defer></script>
-    <script src="backtester.js?v=20260924-3" defer></script>
-    <script src="live-analysis.js?v=20260924-3" defer></script>
-    <script src="app.js?v=20260924-3" defer></script>
-    <script src="trend-strategy.js?v=20260924-3" defer></script>
-    <script src="spot-strategy.js?v=20260924-3" defer></script>
+    <script src="market-client.js?v=20261221-1" defer></script>
+    <script src="bot-health.js?v=20261221-1" defer></script>
+    <script src="smart-money-strategy.js?v=20261221-1" defer></script>
+    <script src="smart-money-signals.js?v=20261221-1" defer></script>
+    <script src="backtester.js?v=20261221-1" defer></script>
+    <script src="live-analysis.js?v=20261221-1" defer></script>
+    <script src="app.js?v=20261221-1" defer></script>
+    <script src="trend-strategy.js?v=20261221-1" defer></script>
+    <script src="spot-strategy.js?v=20261221-1" defer></script>
 
     <!-- Bot Live Signal: same strategy as Telegram bot (EMA + ADX + Fresh Cross) -->
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
-    <script src="bot-signal.js?v=20260924-3" defer></script>
-    <script src="live-price.js?v=20260924-3" defer></script>
-    <script src="bot-trades.js?v=20260924-3" defer></script>
+    <script src="bot-signal.js?v=20261221-1" defer></script>
+    <script src="live-price.js?v=20261221-1" defer></script>
+    <script src="bot-trades.js?v=20261221-1" defer></script>
 
     <!-- Sync Fear & Greed value to ticker bar -->
     <script>

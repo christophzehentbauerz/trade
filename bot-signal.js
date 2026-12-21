@@ -38,15 +38,15 @@ function renderBotSignal(data) {
 
     section.dataset.signal = data.signal;
     if (statusEl) {
-        const candleTime = new Date(data.lastCandleTime);
-        const candleHour = candleTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+        const candleTime = new Date(Date.parse(data.lastCandleTime) + 3600000);
+        const candleHour = candleTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' });
         const apiTime = new Date(data.timestamp || Date.now());
-        const apiTimeStr = apiTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
-        statusEl.textContent = `Letzte 1h-Candle: ${candleHour} · API geprüft ${apiTimeStr}`;
+        const apiTimeStr = apiTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' });
+        statusEl.textContent = `Schluss (Wien): ${candleHour} · API geprüft ${apiTimeStr}`;
         statusEl.title = `Indikatoren rechnen mit der zuletzt geschlossenen 1h-Candle (${candleHour}). Die Candle die jetzt entsteht zählt erst, wenn sie schließt.`;
     }
     if (badgeEl) {
-        badgeEl.textContent = data.signal;
+        badgeEl.textContent = ({ LONG: 'LONG-SETUP', WATCH: 'BEOBACHTEN', NEUTRAL: 'ABWARTEN' })[data.signal] || '–';
         badgeEl.className = `bot-signal-badge bot-signal-${data.signal.toLowerCase()}`;
     }
     if (labelEl) labelEl.textContent = data.signalLabel;
@@ -130,6 +130,9 @@ async function fetchBotSignal() {
     try {
         const data = await window.MarketAPI.get('bot/signal');
         if (data.error) throw new Error(data.message || data.error);
+        const age = Date.now() - Date.parse(data.lastCandleTime);
+        if (!Number.isFinite(age) || age < 3600000 || age >= 7200000)
+            throw new Error('Letzter Stundenschluss fehlt. Erneute Prüfung in einer Minute.');
         renderBotSignal(data);
     } catch (e) {
         console.error('Bot signal fetch failed:', e);
@@ -202,7 +205,21 @@ async function loadBotChartData(isRefresh = false) {
         botEma300Series.setData(buildLine(e300));
         botEma800Series.setData(buildLine(e800));
 
-        if (!isRefresh) botChart.timeScale().fitContent();
+        if (!botLastChartLoadedAt) {
+            const ranges = document.getElementById('chartRanges');
+            if (ranges) {
+                const select = button => {
+                    for (const item of ranges.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item === button));
+                    const end = botCandleSeries.data().length - 1;
+                    botChart.timeScale().setVisibleLogicalRange({from: end - Number(button.dataset.hours) + 1, to: end + 2});
+                };
+                ranges.onclick = event => {
+                    const button = event.target.closest('button[data-hours]');
+                    if (button) select(button);
+                };
+                select(ranges.querySelector('[aria-pressed="true"]'));
+            } else botChart.timeScale().fitContent();
+        }
 
         botLastChartCandle = candles.length ? { ...candles[candles.length - 1] } : null;
         botLastChartLoadedAt = Date.now();
@@ -222,7 +239,7 @@ function renderChartFreshness() {
     if (!el || !botLastChartLoadedAt) return;
     const t = new Date(botLastChartLoadedAt);
     const time = t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    el.textContent = `1h-Candles: zuletzt geladen ${time} · Live-Preis tickt sekündlich`;
+    el.textContent = `1h-Candles: zuletzt geladen ${time} · letzte Kerze noch offen`;
     el.title = 'Die letzte Candle im Chart formt sich gerade — ihr Schluss-Preis wird live über den Binance WebSocket aktualisiert. Vollständiger Reload alle 60 Sekunden.';
 }
 

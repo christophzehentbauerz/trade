@@ -139,9 +139,11 @@ function runBacktest(candles) {
 
     const trades = [];
     let position = null;
-    let trendIsUp = false;
+
     let lastExitIdx = -Infinity; // for cooldown filter
     const minIdx = STRAT.emaHTF + 50;
+    const prev = minIdx - 1;
+    let trendIsUp = e15[prev] > e300[prev] && closes[prev] > e800[prev];
 
     for (let i = minIdx; i < candles.length; i++) {
         const c = candles[i];
@@ -155,7 +157,7 @@ function runBacktest(candles) {
             if (newStop > position.stop) position.stop = newStop;
 
             if (c.close <= position.stop) {
-                position.exitTime = c.time;
+                position.exitTime = c.closeTime + 1;
                 position.exitPrice = c.close;
                 position.exitReason = 'TRAILING_STOP';
                 position.barsHeld = i - position.entryIdx;
@@ -168,7 +170,7 @@ function runBacktest(candles) {
             }
             const profitPct = (c.close - position.entryPrice) / position.entryPrice;
             if (!fastAboveSlow && profitPct < STRAT.deathCrossMaxProfit) {
-                position.exitTime = c.time;
+                position.exitTime = c.closeTime + 1;
                 position.exitPrice = c.close;
                 position.exitReason = 'DEATH_CROSS';
                 position.barsHeld = i - position.entryIdx;
@@ -181,7 +183,7 @@ function runBacktest(candles) {
             }
             const hoursHeld = i - position.entryIdx;
             if (STRAT.timeStopHours > 0 && hoursHeld >= STRAT.timeStopHours && profitPct < STRAT.timeStopMinProfit) {
-                position.exitTime = c.time;
+                position.exitTime = c.closeTime + 1;
                 position.exitPrice = c.close;
                 position.exitReason = 'TIME_STOP';
                 position.barsHeld = hoursHeld;
@@ -198,16 +200,16 @@ function runBacktest(candles) {
             const goldenCross = !trendIsUp && newTrendUp;
             const rsiInZone = rsi[i] >= STRAT.rsiMin && rsi[i] <= STRAT.rsiMax;
             const adxOk = Number.isFinite(adx[i]) && adx[i] >= STRAT.adxThreshold;
-            const dow = new Date(c.time).getUTCDay(); // 0=Sun
+            const dow = new Date(c.closeTime + 1).getUTCDay(); // 0=Sun
             const sundayBlock = STRAT.skipSundayEntries && dow === 0;
             const cooldownActive = (STRAT.minHoursBetweenTrades || 0) > 0 && (i - lastExitIdx) < STRAT.minHoursBetweenTrades;
             if (goldenCross && rsiInZone && adxOk && !sundayBlock && !cooldownActive) {
                 position = {
-                    entryTime: c.time,
+                    entryTime: c.closeTime + 1,
                     entryIdx: i,
                     entryPrice: c.close,
                     entryATR: atr[i],
-                    highestPrice: c.high,
+                    highestPrice: c.close,
                     stop: c.close - atr[i] * STRAT.atrMultiplier,
                     adxAtEntry: adx[i]
                 };
