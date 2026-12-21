@@ -36,7 +36,7 @@ jobs:
       - name: Assemble public site
         run: |
           mkdir -p _site/api _site/lib _site/web
-          cp index.html *.css _site/
+          cp index.html classic.html *.css _site/
           for file in *.js; do
             case "$file" in
               *config*|backtest-*.js|spot-sell-test.js) ;;

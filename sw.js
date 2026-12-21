@@ -4,7 +4,7 @@
 // when the network is dead (offline mode).
 // =====================================================
 
-const VERSION = 'v8';
+const VERSION = "desk1";
 const STATIC_CACHE = `btc-static-${VERSION}`;
 const NETWORK_TIMEOUT_MS = 5000;
 

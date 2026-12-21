@@ -36,7 +36,7 @@ function botFixture(t, responses = []) {
 }
 
 test('classic browser scripts share a scope without declaration conflicts', () => {
-    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(root, "classic.html"), 'utf8');
     const sources = [...html.matchAll(/<script\b[^>]*src="([^"?]+)(?:\?[^"]*)?"[^>]*>/g)]
         .map(m => m[1]).filter(name => !name.startsWith('http') && fs.existsSync(path.join(root, name)));
     new vm.Script(sources.map(name => fs.readFileSync(path.join(root, name), 'utf8')).join('\n;\n'));

@@ -641,7 +641,6 @@ async function formatDailyUpdate(newsItems = []) {
     const fgBar   = '█'.repeat(Math.round(fg/10)) + '░'.repeat(10 - Math.round(fg/10));
     const scoreBar = '█'.repeat(Math.round(s.signalScore/10)) + '░'.repeat(10 - Math.round(s.signalScore/10));
 
-    const plan  = buildTradePlan();
     const priceStr  = `$${Math.round(s.currentPrice).toLocaleString('de-DE')}`;
     const changeStr = `${s.priceChange24h >= 0 ? '📈 +' : '📉 '}${s.priceChange24h.toFixed(2)}%`;
 
@@ -667,22 +666,19 @@ async function formatDailyUpdate(newsItems = []) {
     m += `📡 MTF: 1h=${s.mtf.trend1h} | 4h=${s.mtf.trend4h} | 1d=${s.mtf.trend1d}\n`;
     m += `  Alignment: <b>${s.mtf.aligned}</b>\n\n`;
 
-    // Trade plan
-    m += `━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-    m += `🎯 <b>TAGES-PLAN</b>\n\n`;
-    if (plan.action !== 'wait' && !plan.blocked) {
-        const dir = plan.action === 'long' ? '📈 LONG' : '📉 SHORT';
-        m += `${plan.action === 'long' ? '🟢' : '🔴'} ${dir}\n`;
-        m += `  Entry: $${Math.round(plan.entry).toLocaleString('de-DE')}\n`;
-        m += `  Stop:  $${Math.round(plan.sl).toLocaleString('de-DE')}\n`;
-        m += `  TP1:   $${Math.round(plan.tp1).toLocaleString('de-DE')} (${plan.rr1?.toFixed(1)}:1)\n`;
-        m += `  TP2:   $${Math.round(plan.tp2).toLocaleString('de-DE')} (${plan.rr2?.toFixed(1)}:1)\n\n`;
+    // The daily model and legacy hourly alert engine have separate positions.
+    if (s.candles1d?.length >= 201 && s.candles1d.at(-1).time === Math.floor(Date.now()/86400000)*86400000-86400000) {
+        const {direction} = await import('../lib/daily.mjs');
+        const closes = s.candles1d.map(c => c.close);
+        const f = direction(closes);
+        const old = direction(closes.slice(0,-1));
+        const label = f.side === 1 ? 'LONG' : f.side === -1 ? 'SHORT' : 'CASH';
+        m += '<b>Bitcoin Desk · Tagesmodell (Simulation)</b>\n';
+        m += label + (old.side === f.side ? ' · unverändert' : ' · Wechsel seit gestern') + '\n';
+        m += 'Ø 20 / 50 / 200 Tage: ' + [f.a,f.b,f.m].map(v=>Math.round(v)).join(' / ') + ' USDT\n';
+        m += '50 % Modellanteil bei Signal, kein fixer Stopp. Nur Simulation.\nhttps://trade-nine-pi.vercel.app/#depot\n\n';
     } else {
-        if (s.signal === 'LONG')   m += `🟢 <b>LONG — Aufwärtstrend aktiv</b>\nGolden Cross bestätigt.\n`;
-        else if (s.signal === 'EXIT') m += `🔴 <b>EXIT — Kein Einstieg</b>\nDeath Cross aktiv.\n`;
-        else m += `⚪ <b>NEUTRAL — Abwarten</b>\nKein klares Signal.\n`;
-        if (s.stopLoss) m += `Stop Loss: $${Math.round(s.stopLoss).toLocaleString('de-DE')}\n`;
-        m += `\n`;
+        m += 'Tagesmodell: nicht verfügbar · keine aktuellen Tagesschlüsse.\n';
     }
 
     // Active position
@@ -693,7 +689,7 @@ async function formatDailyUpdate(newsItems = []) {
         const h   = ((Date.now() - new Date(pos.entryTime).getTime()) / 3600000);
         const e   = pnl >= 5 ? '🚀' : pnl >= 0 ? '💚' : pnl >= -3 ? '⚠️' : '🔴';
         m += `━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-        m += `📍 <b>AKTIVE POSITION</b>\n\n`;
+        m += `📍 <b>STUNDENBOT · MODELLPOSITION</b>\n\n`;
         m += `${e} P/L: <b>${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}%</b>\n`;
         m += `  Entry: $${Math.round(pos.entryPrice).toLocaleString('de-DE')} (vor ${h.toFixed(0)}h)\n`;
         m += `  Stop:  $${Math.round(pos.trailingStop).toLocaleString('de-DE')} Tier ${pos.currentTier||1}\n\n`;
@@ -1134,6 +1130,8 @@ async function diagnose() {
     if (webhook.result?.url) throw new Error('Webhook is active; getUpdates polling cannot run concurrently. Remove the webhook or use its receiver.');
     const chat = await fetchJSON(`${root}/getChat`, JSON.stringify({ chat_id: CONFIG.telegram.chatId }));
     await calculateAll();
+    const report = await formatDailyUpdate();
+    if (!report.includes('Bitcoin Desk · Tagesmodell')) throw new Error('Daily model missing in report');
     console.log(`Diagnostics OK: bot=${me.ok}, chat=${chat.ok}, market candles=${state.candles1h.length}. No message sent.`);
 }
 
