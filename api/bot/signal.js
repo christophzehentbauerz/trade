@@ -1,3 +1,4 @@
+import { fetchCandles } from '../../lib/market-data.mjs';
 // =====================================================
 // /api/bot/signal — Live signal using the same strategy
 // as the Telegram bot (EMA15>EMA300, price>EMA800,
@@ -94,21 +95,7 @@ function adx(candles, period = 14) {
 }
 
 // ─── Data fetching ───
-async function fetchCandles1h() {
-    try {
-        const res = await fetch('https://min-api.cryptocompare.com/data/v2/histohour?fsym=BTC&tsym=USD&limit=2000');
-        if (!res.ok) throw new Error(`CryptoCompare HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.Response !== 'Success') throw new Error(data.Message || 'CryptoCompare error');
-        return data.Data.Data.map(c => ({ time: c.time * 1000, open: c.open, high: c.high, low: c.low, close: c.close }));
-    } catch (e) {
-        // Fallback: Binance (may 451 from US IPs but Vercel is global)
-        const res = await fetch('https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000');
-        if (!res.ok) throw new Error(`Binance HTTP ${res.status}: ${e.message}`);
-        const data = await res.json();
-        return data.map(c => ({ time: c[0], open: +c[1], high: +c[2], low: +c[3], close: +c[4] }));
-    }
-}
+async function fetchCandles1h() { return fetchCandles('1h', 1000); }
 
 // ─── Handler ───
 export default async function handler(request, response) {
@@ -118,8 +105,7 @@ export default async function handler(request, response) {
 
     try {
         const allCandles = await fetchCandles1h();
-        // Drop the still-forming candle
-        const candles = allCandles.length > 1 ? allCandles.slice(0, -1) : allCandles;
+        const candles = allCandles.filter(c => c.closeTime < Date.now());
 
         if (candles.length < STRAT.emaHTF + 50) {
             throw new Error(`Insufficient candles: ${candles.length}`);
@@ -154,7 +140,7 @@ export default async function handler(request, response) {
         let signalLabel = 'Abwarten';
         if (freshCross && rsiInZone && adxOk && !sundayBlock) {
             signal = 'LONG';
-            signalLabel = 'Long Entry (Fresh Cross + ADX bestätigt)';
+            signalLabel = 'Long-Setup · Trendwechsel und Stärke bestätigt';
         } else if (freshCross && rsiInZone && adxOk && sundayBlock) {
             signal = 'WATCH';
             signalLabel = 'Setup vorhanden, aber Sonntag-Block aktiv (dünne Liquidität, schlechte historische Performance)';
@@ -168,7 +154,7 @@ export default async function handler(request, response) {
             signal = 'WATCH';
             signalLabel = `Trend bestätigt, aber ADX zu niedrig (${adxValue.toFixed(1)} < ${STRAT.adxThreshold})`;
         } else {
-            signalLabel = e15[i] < e300[i] ? 'Death Cross — kein Long' : 'Trend nicht bestätigt';
+            signalLabel = e15[i] < e300[i] ? 'EMA 15 liegt unter EMA 300 · kein Long-Setup' : 'Trend nicht bestätigt';
         }
 
         // Trade levels
@@ -178,7 +164,7 @@ export default async function handler(request, response) {
         const tp2 = last.close + risk * 2.5;
         const tp3 = last.close + risk * 4.0;
 
-        response.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
+        response.setHeader('Cache-Control', 's-maxage=20');
         response.status(200).json({
             timestamp: new Date().toISOString(),
             lastCandleTime: new Date(last.time).toISOString(),
@@ -204,7 +190,7 @@ export default async function handler(request, response) {
                 sundayBlock,
                 weekdayUTC: new Date().toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' })
             },
-            tradeLevels: signal === 'LONG' || signal === 'WATCH' ? {
+            tradeLevels: signal === 'LONG' ? {
                 entry: last.close,
                 stopLoss,
                 stopLossPct: ((stopLoss - last.close) / last.close) * 100,
@@ -215,7 +201,7 @@ export default async function handler(request, response) {
             } : null,
             strategy: {
                 name: 'EMA15/300/800 + RSI 45-70 + ADX≥20 (Fresh Cross)',
-                backtested: { trades: 68, winRate: null, returnPct: 38, profitFactor: 1.94, maxDDPct: -8 }
+                timeframe: '1h', symbol: 'BTCUSDT'
             }
         });
     } catch (error) {

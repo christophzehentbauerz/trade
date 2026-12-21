@@ -1,3 +1,4 @@
+import { fetchCandles as loadCandles } from '../../lib/market-data.mjs';
 // =====================================================
 // /api/bot/backtest — Replays the bot's strategy on the
 // last N days of 1h candles and returns the resulting
@@ -138,9 +139,11 @@ function runBacktest(candles) {
 
     const trades = [];
     let position = null;
-    let trendIsUp = false;
+
     let lastExitIdx = -Infinity; // for cooldown filter
     const minIdx = STRAT.emaHTF + 50;
+    const prev = minIdx - 1;
+    let trendIsUp = e15[prev] > e300[prev] && closes[prev] > e800[prev];
 
     for (let i = minIdx; i < candles.length; i++) {
         const c = candles[i];
@@ -154,7 +157,7 @@ function runBacktest(candles) {
             if (newStop > position.stop) position.stop = newStop;
 
             if (c.close <= position.stop) {
-                position.exitTime = c.time;
+                position.exitTime = c.closeTime + 1;
                 position.exitPrice = c.close;
                 position.exitReason = 'TRAILING_STOP';
                 position.barsHeld = i - position.entryIdx;
@@ -167,7 +170,7 @@ function runBacktest(candles) {
             }
             const profitPct = (c.close - position.entryPrice) / position.entryPrice;
             if (!fastAboveSlow && profitPct < STRAT.deathCrossMaxProfit) {
-                position.exitTime = c.time;
+                position.exitTime = c.closeTime + 1;
                 position.exitPrice = c.close;
                 position.exitReason = 'DEATH_CROSS';
                 position.barsHeld = i - position.entryIdx;
@@ -180,7 +183,7 @@ function runBacktest(candles) {
             }
             const hoursHeld = i - position.entryIdx;
             if (STRAT.timeStopHours > 0 && hoursHeld >= STRAT.timeStopHours && profitPct < STRAT.timeStopMinProfit) {
-                position.exitTime = c.time;
+                position.exitTime = c.closeTime + 1;
                 position.exitPrice = c.close;
                 position.exitReason = 'TIME_STOP';
                 position.barsHeld = hoursHeld;
@@ -197,16 +200,16 @@ function runBacktest(candles) {
             const goldenCross = !trendIsUp && newTrendUp;
             const rsiInZone = rsi[i] >= STRAT.rsiMin && rsi[i] <= STRAT.rsiMax;
             const adxOk = Number.isFinite(adx[i]) && adx[i] >= STRAT.adxThreshold;
-            const dow = new Date(c.time).getUTCDay(); // 0=Sun
+            const dow = new Date(c.closeTime + 1).getUTCDay(); // 0=Sun
             const sundayBlock = STRAT.skipSundayEntries && dow === 0;
             const cooldownActive = (STRAT.minHoursBetweenTrades || 0) > 0 && (i - lastExitIdx) < STRAT.minHoursBetweenTrades;
             if (goldenCross && rsiInZone && adxOk && !sundayBlock && !cooldownActive) {
                 position = {
-                    entryTime: c.time,
+                    entryTime: c.closeTime + 1,
                     entryIdx: i,
                     entryPrice: c.close,
                     entryATR: atr[i],
-                    highestPrice: c.high,
+                    highestPrice: c.close,
                     stop: c.close - atr[i] * STRAT.atrMultiplier,
                     adxAtEntry: adx[i]
                 };
@@ -246,22 +249,7 @@ function computeStats(trades) {
     };
 }
 
-async function fetchCandles(limit = 2000) {
-    try {
-        const res = await fetch(`https://min-api.cryptocompare.com/data/v2/histohour?fsym=BTC&tsym=USD&limit=${Math.min(limit, 2000)}`);
-        if (!res.ok) throw new Error(`CryptoCompare HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.Response !== 'Success') throw new Error(data.Message);
-        return data.Data.Data
-            .filter(c => Number.isFinite(c.close))
-            .map(c => ({ time: c.time * 1000, open: c.open, high: c.high, low: c.low, close: c.close }));
-    } catch (e) {
-        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=${Math.min(limit, 1000)}`);
-        if (!res.ok) throw new Error(`Binance HTTP ${res.status}: ${e.message}`);
-        const data = await res.json();
-        return data.map(c => ({ time: c[0], open: +c[1], high: +c[2], low: +c[3], close: +c[4] }));
-    }
-}
+async function fetchCandles(limit = 2000) { return loadCandles('1h', limit); }
 
 export default async function handler(request, response) {
     setCors(response);
@@ -270,8 +258,8 @@ export default async function handler(request, response) {
 
     try {
         const days = Math.max(30, Math.min(180, parseInt(request.query.days) || 90));
-        const limit = Math.min(2000, days * 24 + STRAT.emaHTF + 100);
-        const candles = await fetchCandles(limit);
+        const limit = days * 24 + STRAT.emaHTF + 51;
+        const candles = (await fetchCandles(limit)).filter(c => c.closeTime < Date.now());
         if (candles.length < STRAT.emaHTF + 50) {
             throw new Error(`Insufficient candles: ${candles.length}`);
         }
@@ -291,7 +279,7 @@ export default async function handler(request, response) {
         response.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=1800');
         response.status(200).json({
             timestamp: new Date().toISOString(),
-            window: { days, candles: candles.length },
+            window: { days, candles: candles.length, evaluatedDays: Math.max(0, (candles.length - STRAT.emaHTF - 50) / 24) },
             stats,
             recentTrades: recent,
             openPosition: openPosition ? {
