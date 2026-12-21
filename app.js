@@ -120,6 +120,9 @@ const SIGNAL_AUDIT_FILTER_KEY = 'btc-signal-audit-filter';
 const CMC_CONFIG_KEY = 'btc-cmc-config';
 
 const OFFICIAL_EVENT_SCHEDULE = [
+    { id: 'nfp-2027-01', title: 'US-Arbeitsmarkt (NFP)', startsAt: '2027-01-08T08:30:00-05:00', category: 'macro', source: 'BLS', url: 'https://www.bls.gov/schedule/2027/01_sched.htm' },
+    { id: 'cpi-2027-01', title: 'US-Verbraucherpreise (CPI)', startsAt: '2027-01-13T08:30:00-05:00', category: 'macro', source: 'BLS', url: 'https://www.bls.gov/schedule/2027/01_sched.htm' },
+    { id: 'fomc-2027-01', title: 'FOMC Zinsentscheid (vorläufig)', startsAt: '2027-01-27T14:00:00-05:00', category: 'macro', source: 'Fed', url: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' },
     { id: 'fomc-2026-03', title: 'FOMC Zinsentscheid', startsAt: '2026-03-18T14:00:00-04:00', category: 'macro', source: 'Fed', url: 'https://www.federalreserve.gov/newsevents/2026-march.htm' },
     { id: 'nfp-2026-04', title: 'Employment Situation (NFP)', startsAt: '2026-04-03T08:30:00-04:00', category: 'macro', source: 'BLS', url: 'https://www.bls.gov/schedule/2026/' },
     { id: 'cpi-2026-04', title: 'Consumer Price Index (CPI)', startsAt: '2026-04-10T08:30:00-04:00', category: 'macro', source: 'BLS', url: 'https://www.bls.gov/cpi/' },
@@ -1475,7 +1478,12 @@ async function fetchCryptoNews() {
                 return true;
             }
         } catch { /* The event filter warns if both sources fail. */ }
-        console.warn('Nachrichten nicht verfügbar');
+        try {
+            const data = await window.MarketAPI.get('market/overview', 'feed=news');
+            state.newsItems = data.items;
+            state.newsTimestamp = data.items[0].publishedAt;
+            return true;
+        } catch { console.warn('Nachrichten nicht verfügbar'); }
         state.newsItems = [];
         state.newsTimestamp = null;
         return false;
@@ -1744,7 +1752,7 @@ function updatePriceCard() {
     const tickerSources = document.getElementById('tickerSources');
     if (tickerSources) {
         const fearGreedSource = state.sourceQuality?.sources?.fearGreed;
-        tickerSources.textContent = `Marktdaten: ${state.marketSource || '–'} · Historie: ${state.historySource || '–'} | Fear & Greed: ${state.fearGreedSource} (${getSourceModeLabel(fearGreedSource)})`;
+        tickerSources.textContent = `Marktdaten: ${state.marketSource || '–'} · Historie: ${state.historySource || '–'} | Fear & Greed: ${state.fearGreedSource.replace(' (Fallback)', '')} (${getSourceModeLabel(fearGreedSource)})`;
     }
     if (coinGeckoTimestampEl) {
         coinGeckoTimestampEl.textContent = `Marktdaten Stand: ${formatLiveTimestamp(state.priceTimestamp)}`;

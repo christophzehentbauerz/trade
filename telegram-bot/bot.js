@@ -160,7 +160,12 @@ async function fetchNews() {
     try {
         const d = await fetchJSON(`${CONFIG.apis.cryptoCompare}/v2/news/?lang=EN&sortOrder=popular`);
         return d.Data.slice(0, 5).map(n => ({ title: n.title, source: n.source_info?.name || n.source }));
-    } catch { return []; }
+    } catch {
+        try {
+            const {btcNews} = await import('../lib/news.mjs');
+            return (await btcNews()).slice(0,5);
+        } catch { return []; }
+    }
 }
 
 // ─────────────────────────────────────────

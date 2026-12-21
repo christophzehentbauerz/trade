@@ -235,3 +235,11 @@ test('unavailable futures venue switches the whole snapshot and uses BTC quantit
     assert.equal(res.data.openInterestContracts,123.5);
     assert.equal(res.data.longShortRatio,1.2);
 });
+
+test('news fallback drops stale items and strips markup', async t => {
+    const original = global.fetch;
+    t.after(() => { global.fetch = original; });
+    global.fetch = async () => ({ok:true,text:async()=>'<rss><item><title><![CDATA[BTC &amp; ETH]]></title><pubDate>'+new Date().toUTCString()+'</pubDate></item><item><title>Old</title><pubDate>2020-01-01</pubDate></item></rss>'});
+    const {btcNews}=await import('../lib/news.mjs');
+    assert.deepEqual((await btcNews()).map(row=>row.title), ['BTC & ETH']);
+});

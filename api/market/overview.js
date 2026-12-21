@@ -25,6 +25,17 @@ export default async function handler(request, response) {
         return;
     }
 
+    if (request.query?.feed === 'news') {
+        try {
+            const {btcNews} = await import('../../lib/news.mjs');
+            const items = await btcNews();
+            response.setHeader('Cache-Control', 's-maxage=300');
+            return response.status(200).json({items});
+        } catch {
+            return response.status(503).json({error:'news_unavailable'});
+        }
+    }
+
     try {
         const [coinRes, historyRes] = await Promise.all([
             fetch('https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&community_data=false&developer_data=false', { signal: AbortSignal.timeout(5000) }),
