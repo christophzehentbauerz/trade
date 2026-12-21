@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   check-signals:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     # Bounds execution time after a runner starts the job.
     timeout-minutes: 5

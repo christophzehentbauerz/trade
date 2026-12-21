@@ -1101,7 +1101,7 @@ function buildSourceQualityModel(fetchResults = []) {
         eventRisk: buildSourceEntry({
             id: 'eventRisk',
             label: 'Event-Risk',
-            source: 'Fed/BLS + CryptoCompare',
+            source: 'Fed/BLS + CryptoCompare / CoinDesk Data',
             rawTimestamp: nowIso,
             normalizedTimestamp: nowIso,
             status: calendarFutureCount === 0 ? 'stale' : (!newsOk ? 'degraded' : 'fresh'),
@@ -1319,6 +1319,8 @@ async function fetchFearGreedIndex() {
 
         if (mode === 'cmc' && cmc?.isCurrent) {
             normalized = cmc;
+        } else if (mode === 'cmc' && alt?.isCurrent) {
+            normalized = {...alt, source: 'Alternative.me (Fallback)'};
         } else if (mode === 'cmc' && cmc) {
             normalized = {
                 ...cmc,
@@ -1463,7 +1465,17 @@ async function fetchCryptoNews() {
 
         return state.newsItems.length > 0;
     } catch (error) {
-        console.error('Error fetching crypto news:', error);
+        try {
+            const feed = await fetchWithTimeout('https://data-api.coindesk.com/news/v1/article/list?lang=EN&categories=BTC&limit=12', 7000);
+            state.newsItems = feed.Data.filter(row => row.TITLE && row.PUBLISHED_ON > Date.now()/1000 - 86400)
+                .map(row => ({title: String(row.TITLE).replace(/[<>]/g, ''), source:'CoinDesk Data', url:'',
+                    publishedAt: new Date(row.PUBLISHED_ON * 1000).toISOString()}));
+            if (state.newsItems.length) {
+                state.newsTimestamp = state.newsItems[0].publishedAt;
+                return true;
+            }
+        } catch { /* The event filter warns if both sources fail. */ }
+        console.warn('Nachrichten nicht verfügbar');
         state.newsItems = [];
         state.newsTimestamp = null;
         return false;
@@ -2641,6 +2653,14 @@ function buildEventFilter() {
         reasons.push('relevante News im Feed');
     }
 
+    if (!OFFICIAL_EVENT_SCHEDULE.some(event => Date.parse(event.startsAt) >= Date.now())) {
+        if (level === 'green') level = 'yellow';
+        reasons.push('Terminkalender abgelaufen · Fed und BLS prüfen');
+    }
+    if (!state.newsTimestamp || !(Math.abs(Date.now() - Date.parse(state.newsTimestamp)) <= 86400000)) {
+        if (level === 'green') level = 'yellow';
+        reasons.push('Keine aktuellen Nachrichten verfügbar');
+    }
     if (!reasons.length) {
         reasons.push('keine akuten Event-/News-Blocker');
     }
@@ -2661,7 +2681,7 @@ function buildEventFilter() {
         sources: [
             'Federal Reserve Kalender',
             'BLS Release Schedule',
-            'CryptoCompare News API'
+            'CryptoCompare / CoinDesk Data'
         ]
     };
 }
