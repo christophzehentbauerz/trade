@@ -1011,7 +1011,7 @@ function buildSourceQualityModel(fetchResults = []) {
         btcPrice: buildSourceEntry({
             id: 'btcPrice',
             label: 'Bitcoin-Preis',
-            source: 'CoinGecko',
+            source: state.marketSource,
             rawTimestamp: state.priceTimestamp,
             normalizedTimestamp: priceTimestampMs ? new Date(priceTimestampMs).toISOString() : null,
             status: !priceOk ? 'missing' : (!Number.isFinite(state.price) || state.price <= 0 ? 'invalid' : classifyRecencyStatus(priceTimestampMs, 180, 720)),
@@ -1022,7 +1022,7 @@ function buildSourceQualityModel(fetchResults = []) {
         priceChange24h: buildSourceEntry({
             id: 'priceChange24h',
             label: '24h-Veraenderung',
-            source: 'CoinGecko',
+            source: state.marketSource,
             rawTimestamp: state.priceTimestamp,
             normalizedTimestamp: priceTimestampMs ? new Date(priceTimestampMs).toISOString() : null,
             status: !priceOk ? 'missing' : (!Number.isFinite(state.priceChange24h) ? 'invalid' : classifyRecencyStatus(priceTimestampMs, 180, 720)),
@@ -1032,7 +1032,7 @@ function buildSourceQualityModel(fetchResults = []) {
         athDistance: buildSourceEntry({
             id: 'athDistance',
             label: 'ATH / ATH-Distanz',
-            source: 'CoinGecko',
+            source: state.marketSource,
             rawTimestamp: state.priceTimestamp,
             normalizedTimestamp: priceTimestampMs ? new Date(priceTimestampMs).toISOString() : null,
             status: !priceOk ? 'missing' : (!Number.isFinite(state.ath) || !Number.isFinite(state.athChange) || state.ath <= 0 ? 'invalid' : classifyRecencyStatus(priceTimestampMs, 180, 720)),
@@ -1042,7 +1042,7 @@ function buildSourceQualityModel(fetchResults = []) {
         priceHistory: buildSourceEntry({
             id: 'priceHistory',
             label: 'Preis-Historie',
-            source: 'CoinGecko',
+            source: state.historySource,
             rawTimestamp: state.priceHistoryTimestamp,
             normalizedTimestamp: historyTimestampMs ? new Date(historyTimestampMs).toISOString() : null,
             status: !historyOk ? 'missing' : (!Array.isArray(state.priceHistory) || state.priceHistory.length < 10 ? 'invalid' : classifyRecencyStatus(historyTimestampMs, 1440, 2880)),
@@ -1206,6 +1206,8 @@ async function fetchWithTimeout(url, timeout = 10000, options = {}) {
 async function fetchPriceData() {
     try {
         const data = await getMarketOverviewPayload();
+        state.marketSource = data.source || 'CoinGecko';
+        state.historySource = data.historySource || state.marketSource;
         state.price = requireFiniteNumber(Number(data?.price), 'CoinGecko price', { positive: true });
         state.priceChange24h = requireFiniteNumber(Number(data?.priceChange24h), 'CoinGecko 24h change');
         state.marketCap = requireFiniteNumber(Number(data?.marketCap), 'CoinGecko market cap', { positive: true });
@@ -1727,10 +1729,10 @@ function updatePriceCard() {
     const tickerSources = document.getElementById('tickerSources');
     if (tickerSources) {
         const fearGreedSource = state.sourceQuality?.sources?.fearGreed;
-        tickerSources.textContent = `Preis, Marktkapitalisierung, Volumen und ATH: CoinGecko (Live) | Fear & Greed: ${state.fearGreedSource} (${getSourceModeLabel(fearGreedSource)})`;
+        tickerSources.textContent = `Marktdaten: ${state.marketSource || '–'} · Historie: ${state.historySource || '–'} | Fear & Greed: ${state.fearGreedSource} (${getSourceModeLabel(fearGreedSource)})`;
     }
     if (coinGeckoTimestampEl) {
-        coinGeckoTimestampEl.textContent = `CoinGecko Stand: ${formatLiveTimestamp(state.priceTimestamp)}`;
+        coinGeckoTimestampEl.textContent = `Marktdaten Stand: ${formatLiveTimestamp(state.priceTimestamp)}`;
     }
     if (fearGreedTimestampEl) {
         const age = formatDataAge(state.fearGreedTimestamp);
@@ -1741,10 +1743,10 @@ function updatePriceCard() {
         fearGreedTimestampEl.className = `live-timestamp ${ageClass}`;
     }
 
-    document.getElementById('marketCap').title = 'Quelle: CoinGecko';
-    document.getElementById('volume24h').title = 'Quelle: CoinGecko';
-    document.getElementById('ath').title = 'Quelle: CoinGecko';
-    document.getElementById('athChange').title = 'Quelle: CoinGecko';
+    document.getElementById('marketCap').title = 'Quelle: ' + (state.marketSource || '–');
+    document.getElementById('volume24h').title = 'Quelle: ' + (state.marketSource || '–');
+    document.getElementById('ath').title = 'Quelle: ' + (state.marketSource || '–');
+    document.getElementById('athChange').title = 'Quelle: ' + (state.marketSource || '–');
     document.getElementById('tickerFearGreed').title = `Quelle: ${state.fearGreedSource}`;
 }
 

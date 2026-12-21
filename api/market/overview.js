@@ -1,3 +1,4 @@
+import { fetchCandles, fetchJson } from '../../lib/market-data.mjs';
 function setCors(response) {
     response.setHeader('Access-Control-Allow-Origin', '*');
     response.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -26,8 +27,8 @@ export default async function handler(request, response) {
 
     try {
         const [coinRes, historyRes] = await Promise.all([
-            fetch('https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&community_data=false&developer_data=false', { signal: AbortSignal.timeout(12000) }),
-            fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=14&interval=daily', { signal: AbortSignal.timeout(12000) })
+            fetch('https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&community_data=false&developer_data=false', { signal: AbortSignal.timeout(5000) }),
+            fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=14&interval=daily', { signal: AbortSignal.timeout(5000) })
         ]);
 
         if (!coinRes.ok) throw new Error(`CoinGecko coin HTTP ${coinRes.status}`);
@@ -41,6 +42,7 @@ export default async function handler(request, response) {
         if (prices.length < 10) throw new Error('CoinGecko history too short');
 
         const payload = {
+            source: 'CoinGecko',
             price: requireFinite(Number(marketData?.current_price?.usd), 'price', { positive: true }),
             priceChange24h: requireFinite(Number(marketData?.price_change_percentage_24h), 'priceChange24h'),
             marketCap: requireFinite(Number(marketData?.market_cap?.usd), 'marketCap', { positive: true }),
@@ -59,9 +61,29 @@ export default async function handler(request, response) {
         response.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=60');
         response.status(200).json(payload);
     } catch (error) {
-        response.status(502).json({
-            error: 'market_overview_unavailable',
-            message: error?.message || 'CoinGecko market overview unavailable'
-        });
+        try {
+            const [ticker, days] = await Promise.all([
+                fetchJson('https://api.coinpaprika.com/v1/tickers/btc-bitcoin', { timeout: 5000 }),
+                fetchCandles('1d', 15)
+            ]);
+            const q = ticker.quotes.USD;
+            const stamp = Date.parse(ticker.last_updated);
+            if (!Number.isFinite(stamp) || Math.abs(Date.now() - stamp) > 1800000) throw new Error('Stale quote');
+            const positive = n => requireFinite(n, 'quote', { positive: true });
+            const closed = days.filter(d => d.closeTime < Date.now()).slice(-14);
+            if (closed.length !== 14) throw new Error('Missing history');
+            response.setHeader('Cache-Control', 's-maxage=60');
+            return response.status(200).json({
+                source: 'CoinPaprika', historySource: 'Binance BTC/USDT',
+                price: positive(q.price), priceChange24h: requireFinite(q.percent_change_24h, '24h'),
+                marketCap: positive(q.market_cap), volume24h: positive(q.volume_24h),
+                ath: positive(q.ath_price), athChange: (q.price / q.ath_price - 1) * 100,
+                priceTimestamp: ticker.last_updated,
+                priceHistoryTimestamp: new Date(closed.at(-1).closeTime).toISOString(),
+                priceHistory: closed.map(d => d.close), volumeHistory: closed.map(d => d.volume)
+            });
+        } catch {
+            response.status(502).json({ error: 'market_overview_unavailable', message: 'Keine aktuellen Marktdaten verfügbar' });
+        }
     }
 }
